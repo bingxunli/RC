@@ -1,0 +1,16 @@
+# Python bytecode
+__pycache__/
+*.py[cod]
+
+# Generated results and large inputs
+results/
+data/*.gz
+data/*.tsv.gz
+data/finngen/
+data/1kgv3/
+data/WebCSEA_result.zip
+
+# Editor and OS files
+.DS_Store
+Thumbs.db
+*.swp

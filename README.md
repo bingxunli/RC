@@ -1,126 +1,70 @@
-# RC-GWAS — remnant cholesterol meta-analysis and effector-gene prioritisation
+# RC-GWAS — remnant cholesterol meta-analysis and phenome-wide MR
 
-Code for a two-cohort genome-wide meta-analysis of **remnant cholesterol (RC)** and
-the downstream multi-omics prioritisation of effector genes.
+Reproducible analysis code for the manuscript *No detectable LDL-independent
+cardiovascular effect of remnant cholesterol: a 570,662-person GWAS and
+phenome-wide Mendelian randomization study*.
 
-* meta-analysis — Karjalainen et al. (Nature 2024) + Zoodsma et al. (Nat Genet 2025),
-  N = 570,662, GRCh37
-* fine-mapping — SuSiE-RSS per locus
-* locus definition & annotation — FUMA / MAGMA / ANNOVAR
-* effector-gene prioritisation — PoPS 0.2, FLAMES 1.1.2 (patched)
-* integration — SMR 1.03, coloc, GTEx v8 eQTL, eQTLGen, deCODE pQTL, PheWAS-MR
-
-**Headline numbers** (see `docs/NUMBERS.md` for the full table with provenance):
-11,071,938 variants · 19,414 at P < 5×10⁻⁸ · 125 lead SNPs · 112 FUMA loci ·
-497 high-confidence variants · 400 MAGMA genes · 73 FLAMES effector genes ·
-36 SMR gene–RC associations (21 colocalised) · 21 causal PheWAS traits.
-
----
+All lead and locus counts in this repository use the final **127-lead** set:
+127 independent leads = 13 candidate loci (>500 kb from either input GWAS lead)
++ 114 within 500 kb. Fine-mapping yields 315 high-confidence variants in 127
+windows; FLAMES scoring uses 103 merged loci and nominates 82 gene–locus pairs
+(80 unique genes). Phenome-wide MR identifies 26 Bonferroni-significant RC
+endpoints among 824 FinnGen R13 endpoints.
 
 ## Quick start
 
 ```bash
-git clone <this repo> && cd RC-GWAS
+git clone https://github.com/bingxunli/RC.git
+cd RC
 
-bash env/setup_wsl.sh          # python venv + PoPS source (Linux / WSL2)
-Rscript env/R_packages.R       # R packages (R 4.4.0)
+# 1. Install Python and R dependencies.
+python3 -m pip install -r env/requirements.txt
+Rscript env/R_packages.R
 
-less docs/PIPELINE.md          # every command, in order
+# 2. Put the external tools on PATH (or set METAL_BIN, PLINK_BIN,
+#    MAGMA_BIN, SMR_BIN), and place large reference files under data/.
+bash env/check_env.sh
+
+# 3. Download the two GWAS Catalog files, then run everything.
+bash run_all.sh
 ```
 
-`docs/PIPELINE.md` is the operational record: it gives the exact command for each
-stage, in the order it was run. `docs/PITFALLS.md` is the list of things that will
-bite you if you skip it — read at least §1 (genome build) and §2 (the SE formula)
-before touching the data.
+To run one stage only:
 
----
-
-## Repository layout
-
-```
-code/
-  00_audit/        data checks, genomic control, allele orientation
-  01_data_prep/    harmonise the two cohorts, METAL script
-  02_meta_clump/   RC.R -- clumping, novelty, lead SNPs
-  03_finemap/      SuSiE-RSS per locus
-  04_magma/        SNP/P/N input, three MAGMA steps, gene-universe subsetting
-  05_pops/         PoPS driver (full and pathway-naive feature sets)
-  06_flames/       patched FLAMES, 21-locus rebuild, PoPS re-scoring
-  07_smr_coloc/    corrected SMR input, 49-tissue SMR, coloc
-  08_annovar/      ANNOVAR beta/SE repair
-  09_analysis/     cross-method convergence, locus arbitration
-  10_figures/      publication figures and the interactive dashboard
-  utils/           CADD tabix helper, GTEx v10 fetch, liftover, besd SNP union
-docs/              PIPELINE, NUMBERS, PITFALLS, PATCHES, data-prep audit
-env/               requirements.txt, R_packages.R, VERSIONS.md, setup_wsl.sh
-results/           locus-level arbitration table, cross-method counts
-figures/           fig1-fig5 (400 dpi) + dashboard.html
+```bash
+STAGE=mr bash run_all.sh
 ```
 
----
+Valid stages: `check`, `download`, `meta`, `loci`, `annot`, `magma`, `finemap`,
+`pops`, `flames`, `smr`, `webcsea`, `mr`, `cause`, `calibration`, `figures`.
 
-## Data (not included)
+## What is and is not bundled
 
-| Accession | Study | N | Notes |
-|---|---|---|---|
-| `GCST90302074` | Karjalainen MK et al., Nature 2024 (PMID 38448586) | 136,016 | 4,435 East Asian + 11,340 South Asian + 120,241 European; 33 cohorts, no UK Biobank |
-| `GCST90499341` | Zoodsma M et al., Nat Genet 2025 (PMID 41044249) | 434,646 | UK Biobank, British ancestry |
+Bundled: every analysis script, configuration templates, the 127-lead list,
+the 80-gene WebCSEA input, and documentation.
 
-Both from the GWAS Catalog FTP (harmonised summary statistics). UK Biobank
-individual-level data are not redistributed here.
-
-**Genome build — read before touching the data-prep code.** The pipeline runs on
-**GRCh37** end to end. In `GCST90302074` the `variant_id` column is GRCh37 while
-`base_pair_location` is GRCh38; the pipeline deliberately uses `variant_id`.
-Switching either file to GRCh38 positions without lifting the other shifts loci by
-tens to hundreds of kb. Details in `docs/PITFALLS.md` §1.
-
-Reference panel: 1000 Genomes phase 3 EUR, GRCh37.
-
----
-
-## Status
-
-The gene-prioritisation layer (MAGMA / PoPS / FLAMES) has been **verified end to
-end** — see `docs/PoPS_MAGMA_FLAMES_rerun.md`. None of the three reads β/SE, so the
-SE-formula defect documented in `docs/PITFALLS.md` §2 does not affect them; the
-re-run was a validation, not a repair, and it reproduces the published results
-(PoPS Pearson r = 0.997, identical RidgeCV α; FLAMES changes one nomination).
-
-**Still open before the meta-analysis numbers are final:** the per-cohort
-genomic-control step described in `docs/PITFALLS.md` §3 is not present in any
-delivered script, so `METAANALYSIS2.TBL` cannot be regenerated byte-for-byte.
-`code/01_data_prep/metal_rc.txt` is provided so the run can be repeated once that
-step is restored.
-
----
-
-## Figures
-
-| File | Content |
-|---|---|
-| `figures/fig1_magma_three_levels.png` | MAGMA gene / tissue / gene-set levels |
-| `figures/fig2_pops.png` | PoPS top 25, reproducibility, feature-set sensitivity |
-| `figures/fig3_flames.png` | FLAMES normalisation trap, two gates, agreement with MAGMA |
-| `figures/fig4_cross_evidence.png` | position vs function per gene; three-way overlap |
-| `figures/fig5_gene_lists.png` | 29 triple-evidence and 23 dual-evidence genes |
-| `figures/dashboard.html` | self-contained interactive panel (5 figures + searchable gene and locus tables) |
-
-Regenerate with `python code/10_figures/make_figures.py` and
-`python code/10_figures/make_dashboard.py`.
-
----
+Not bundled (too large or licence-restricted): GWAS Catalog summary statistics,
+FinnGen R13 endpoint files, 1000 Genomes reference panels, GTEx QTL files,
+ANNOVAR/CADD/VEP annotation databases, FLAMES model files, and PoPS feature
+matrices. `env/check_env.sh` reports every missing input with the exact path
+it expects.
 
 ## Software
 
-R 4.4.0 · Python 3.13 · METAL · PLINK 1.9 · FUMA · MAGMA 1.10 · PoPS 0.2 ·
-FLAMES 1.1.2 (patched, see `docs/PATCHES.md`) · SMR 1.03 · ANNOVAR · CADD 1.7.
-Exact versions in `env/VERSIONS.md`.
+Python 3.11+ · R 4.4+ · METAL · PLINK 1.9 · MAGMA 1.10 · SuSiE-RSS ·
+PoPS 0.2 · FLAMES 1.1.2 (patched driver included) · SMR 1.03 · coloc 6 ·
+CAUSE 1.2.0 · ANNOVAR · CADD v1.6.
 
-## Citation
+## Key outputs
 
-See `CITATION.cff`.
+| Stage | Output |
+|---|---|
+| meta | `data/METAANALYSIS2.TBL`, `data/rc_with_rsid2.tsv` |
+| loci | `results/mr/leads_127.tsv` |
+| fine-mapping | `results/finemap/credsets_v2/`, `vep/`, `cadd/` |
+| FLAMES | `results/flames/FLAMES_scores.pred`, nomination tables |
+| MR | `results/mr/UVMR_results.csv`, `MVMR_primary.csv`, Table S7 |
+| figures | `results/figures/` |
 
-## Licence
-
-MIT — see `LICENSE`.
+See [`docs/PIPELINE.md`](docs/PIPELINE.md) for the exact command order and
+[`docs/NUMBERS.md`](docs/NUMBERS.md) for the provenance of every headline number.

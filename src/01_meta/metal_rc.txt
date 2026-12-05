@@ -1,0 +1,21 @@
+# METAL configuration for sample-size-weighted Z-score meta-analysis.
+# Adjust the column labels below if the GWAS Catalog TSV schema changes.
+# The two input files are produced by src/01_meta/harmonise.R and are expected
+# to carry the same column names.
+SCHEME SAMPLESIZE
+GENOMICCONTROL ON
+AVERAGEFREQ ON
+MINMAXFREQ ON
+
+MARKERLABEL SNP
+ALLELELABEL A1 A2
+PVALUELABEL P
+EFFECTLABEL BETA
+STDERR SE
+WEIGHTLABEL N
+USEWEIGHTS ON
+
+# Run with:
+#   metal src/01_meta/metal_rc.txt < data/rc_cohort1.txt
+#   metal src/01_meta/metal_rc.txt < data/rc_cohort2.txt
+# or pass both files to METAL using its FILE syntax if your build supports it.
