@@ -49,6 +49,12 @@ ANNOVAR/CADD/VEP annotation databases, FLAMES model files, and PoPS feature
 matrices. `env/check_env.sh` reports every missing input with the exact path
 it expects.
 
+`src/10_mr/30_mvmr_apob_tg.R` is an optional module that sits outside
+`run_all.sh`: it repeats the multivariable MR with apoB or triglycerides as the
+second exposure instead of LDL-C, reusing the same 250 instruments. It needs two
+summary-statistics files that are not bundled (set `RC_APOB` and `RC_TG`) and it
+does not affect any number reported in the paper.
+
 ## Software
 
 Python 3.11+ · R 4.4+ · METAL · PLINK 1.9 · MAGMA 1.10 · SuSiE-RSS ·

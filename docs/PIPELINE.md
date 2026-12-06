@@ -72,6 +72,15 @@ instruments; the MVMR layer uses 250 union instruments (246 available per
 endpoint). Single-linkage 500 kb chaining gives 100 loci before harmonisation
 and 97 after.
 
+`src/10_mr/30_mvmr_apob_tg.R` is an optional module that is **not** part of
+`run_all.sh` and does not affect any published number. It re-estimates the RC
+direct effect with apoB or triglycerides as the second exposure instead of
+LDL-C, reusing the 250 jointly clumped instruments and the outcome extracts
+already written by the main run. It needs two summary-statistics files that
+are not distributed here; point at them with `RC_APOB` and `RC_TG`. The
+published multivariable model conditions on LDL-C only, so this module answers
+the follow-up question rather than reproducing a reported result.
+
 ## 7. CAUSE and calibration
 
 `src/11_cause/` contains the RC–LDL-C and endpoint-level CAUSE fits.
