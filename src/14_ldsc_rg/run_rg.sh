@@ -1,26 +1,20 @@
 #!/usr/bin/env bash
 # Cross-trait LD score regression between remnant cholesterol and LDL cholesterol.
 #
-# This step is OPTIONAL and is not wired into run_all.sh: it needs two reference
-# files that are not redistributable here.
+#   LDSC_DIR=/path/to/ldsc REF_DIR=/path/to/1000G bash src/14_ldsc_rg/run_rg.sh
 #
-#   1. eur_w_ld_chr.tar.bz2   (~300 MB, 1000G EUR LD scores, HapMap3 SNPs)
-#   2. w_hm3.snplist          (~30 MB, HapMap3 SNP list used by munge_sumstats)
+# REF_DIR must contain eur_w_ld_chr/ (22 chromosomes) and w_hm3.snplist.
 #
-# Both come from the ldsc distribution. Set LDSC_DIR to a clone of
-# https://github.com/bulik/ldsc and REF_DIR to the directory holding the two
-# files above, then run:
+# RC is munged from the original RC.txt.gz, not from RC_fullSS_munged.tsv.gz:
+# that older file has A1/A2 swapped relative to the Z sign and returns
+# rg = -0.85, which is an artefact. See README.md.
 #
-#   LDSC_DIR=/path/to/ldsc REF_DIR=/path/to/ref bash src/14_ldsc_rg/run_rg.sh
-#
-# Expected output: one line of rg (genetic correlation), its SE, and a
-# likelihood-ratio test against rg = 0. Reported in the paper only if the
-# estimate is stable; see docs/NUMBERS.md.
+# Expected output: rg = 0.865 (SE 0.021) on 1,169,260 HapMap3 variants.
 set -euo pipefail
 
 LDSC_DIR="${LDSC_DIR:-}"
 REF_DIR="${REF_DIR:-}"
-RC_MUNGED="${RC_MUNGED:-data source/RC_fullSS_munged.tsv.gz}"
+RC_RAW="${RC_RAW:-data source/RC.txt.gz}"
 LDL_RAW="${LDL_RAW:-data source/without_UKB_LDL_INV_EUR_HRC_1KGP3_others_ALL.meta.singlevar.results.gz}"
 OUT="${OUT:-output/ldsc_rg}"
 PY="${PYTHON:-python}"
@@ -29,20 +23,36 @@ PY="${PYTHON:-python}"
 [[ -n "$REF_DIR" && -d "$REF_DIR" ]] || { echo "set REF_DIR to the directory holding eur_w_ld_chr/ and w_hm3.snplist" >&2; exit 1; }
 [[ -f "$REF_DIR/w_hm3.snplist" ]] || { echo "missing $REF_DIR/w_hm3.snplist" >&2; exit 1; }
 [[ -d "$REF_DIR/eur_w_ld_chr" ]] || { echo "missing $REF_DIR/eur_w_ld_chr" >&2; exit 1; }
-[[ -f "$RC_MUNGED" ]] || { echo "missing munged RC sumstats: $RC_MUNGED" >&2; exit 1; }
+[[ -f "$RC_RAW" ]] || { echo "missing RC sumstats: $RC_RAW" >&2; exit 1; }
 [[ -f "$LDL_RAW" ]] || { echo "missing LDL sumstats: $LDL_RAW" >&2; exit 1; }
 
 mkdir -p "$OUT"
 
-# ---------------------------------------------------------------- 1. munge LDL
-# The GLGC 2021 release is already on the GRCh37 / hg19 build and reports
-# ALT as the effect allele, so munge_sumstats is run with --a1-inc off.
+# ---------------------------------------------------------------- 1. munge RC
+# Column names come from RC.txt.gz itself: effect_allele carries the beta sign.
+if [[ ! -f "$OUT/rc.sumstats.gz" ]]; then
+  echo "== munging RC"
+  "$PY" "$LDSC_DIR/munge_sumstats.py" \
+    --sumstats "$RC_RAW" \
+    --snp rsid --a1 effect_allele --a2 other_allele \
+    --p pval --signed-sumstats beta,0 \
+    --N-col N --frq eaf \
+    --merge-alleles "$REF_DIR/w_hm3.snplist" \
+    --out "$OUT/rc" \
+    --chunksize 500000
+else
+  echo "== reusing $OUT/rc.sumstats.gz"
+fi
+
+# ---------------------------------------------------------------- 2. munge LDL
+# GLGC 2021: ALT is the effect allele and POOLED_ALT_AF is its frequency.
 if [[ ! -f "$OUT/ldl.sumstats.gz" ]]; then
   echo "== munging LDL-C"
   "$PY" "$LDSC_DIR/munge_sumstats.py" \
     --sumstats "$LDL_RAW" \
-    --snp SNP --a1 ALT --a2 REF --p P --signed-sumstats BETA,0 \
-    --N-col N --frq AF --info INFO \
+    --snp rsID --a1 ALT --a2 REF \
+    --p pvalue --signed-sumstats EFFECT_SIZE,0 \
+    --N-col N --frq POOLED_ALT_AF \
     --merge-alleles "$REF_DIR/w_hm3.snplist" \
     --out "$OUT/ldl" \
     --chunksize 500000
@@ -50,14 +60,14 @@ else
   echo "== reusing $OUT/ldl.sumstats.gz"
 fi
 
-# ---------------------------------------------------------------- 2. LDSC rg
+# ---------------------------------------------------------------- 3. LDSC rg
 echo "== cross-trait LD score regression RC vs LDL-C"
 "$PY" "$LDSC_DIR/ldsc.py" \
-  --rg "$RC_MUNGED","$OUT/ldl.sumstats.gz" \
+  --rg "$OUT/rc.sumstats.gz,$OUT/ldl.sumstats.gz" \
   --ref-ld-chr "$REF_DIR/eur_w_ld_chr/" \
   --w-ld-chr  "$REF_DIR/eur_w_ld_chr/" \
   --out "$OUT/rc_vs_ldl"
 
 echo
-echo "done. summary line:"
-grep -E "^Genetic Correlation|^Total Observed scale h2|^Lambda GC" "$OUT/rc_vs_ldl.log" || true
+echo "summary line:"
+grep -E "^Genetic Correlation|^Total Observed" "$OUT/rc_vs_ldl.log" || true

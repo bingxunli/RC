@@ -11,6 +11,7 @@ All numbers below refer to the final 127-lead analysis.
 | Candidate loci (>500 kb) | 13 | Table 1 / Table S6 |
 | Leads within 500 kb | 114 | Table S6 (127 − 13) |
 | SNP heritability | 0.077 (SE 0.0088) | LD score regression |
+| Genetic correlation with LDL-C | 0.865 (SE 0.021) | `src/14_ldsc_rg/`, 1,169,260 HapMap3 variants |
 | High-confidence credible-set variants | 315 (98.7% PIP=1) | `credsets_v2/` |
 | MAGMA genes passing Bonferroni | 406 of 18,934 | `magma.genes.out` |
 | FLAMES-nominated loci | 82 of 103 | `FLAMES_scores.pred` |

@@ -93,11 +93,12 @@ meta-analysis and reliability diagnostics.
 `rebuild_supp_pages.py` rebuilds the A4 pages of the combined supplementary
 PDF directly from the captions in the manuscript DOCX.
 
-## 9. Genetic correlation (optional)
+## 9. Genetic correlation
 
 `src/14_ldsc_rg/run_rg.sh` runs cross-trait LD score regression between RC and
-LDL-C. It sits outside `run_all.sh` because it needs the 1000G EUR LD scores
+LDL-C and gives rg = 0.865 (SE 0.021) on 1,169,260 HapMap3 variants. It sits
+outside `run_all.sh` because it needs the 1000G EUR LD scores
 (`eur_w_ld_chr`, ~300 MB) and the HapMap3 SNP list, neither of which is
-bundled; the Broad download hosts were returning 404 when this repository was
-prepared. The step is documented so it can be run wherever those two files are
-available.
+bundled. RC must be munged from `RC.txt.gz`, not from
+`RC_fullSS_munged.tsv.gz`: the latter has A1/A2 swapped relative to the Z sign
+and returns rg = -0.85.

@@ -1,45 +1,83 @@
-# 14 — cross-trait LD score regression (optional)
+# 14 — cross-trait LD score regression
 
 Genetic correlation between remnant cholesterol (RC) and LDL cholesterol.
 
-## Why it is not in `run_all.sh`
+## Result
 
-`ldsc.py --rg` needs two reference files that are not bundled and that are
-not reachable from every network:
+| quantity | value |
+|---|---|
+| rg (RC vs LDL-C) | **0.865** (SE 0.021; z = 42.1) |
+| variants entering the regression | 1,169,260 HapMap3 |
+| RC SNP heritability (same run) | 0.080 (SE 0.010) |
+| LDL-C SNP heritability | 0.046 (SE 0.006) |
+| genetic covariance intercept | 0.177 (SE 0.066) |
+| RC heritability intercept | 1.218 (SE 0.127) |
 
-| file | size | what it is |
-|---|---|---|
-| `eur_w_ld_chr.tar.bz2` | ~300 MB | 1000G EUR LD scores, HapMap3 SNPs, one file per chromosome |
-| `w_hm3.snplist` | ~30 MB | HapMap3 SNP list used to restrict `munge_sumstats` |
+The heritability intercept above one means the RC input carries residual
+inflation; `ldsc` estimates the correlation with a free intercept, so `rg` is
+adjusted for it. This is stated in the manuscript rather than hidden.
 
-Both ship with the [ldsc distribution](https://github.com/bulik/ldsc). The
-Broad download hosts (`storage.googleapis.com/broad-alkesgroup-public/LDSCORE/`
-and `alkesgroup.broadinstitute.org/LDSCORE/`) returned 404 on 2026-12-14, so
-the step was left out of the pipeline rather than shipped half-working.
+## Reference files
+
+`eur_w_ld_chr/` (1000G EUR LD scores, 22 chromosomes) and `w_hm3.snplist`
+(1,217,312 variants). Both ship with the ldsc distribution. The Broad download
+hosts (`storage.googleapis.com/broad-alkesgroup-public/LDSCORE/` and
+`alkesgroup.broadinstitute.org/LDSCORE/`) were returning 404 in December 2026;
+a working copy was taken from a local MR toolbox.
 
 ## Running it
 
 ```bash
-git clone https://github.com/bulik/ldsc
-# put eur_w_ld_chr/ and w_hm3.snplist in $REF_DIR
-
-LDSC_DIR=/path/to/ldsc REF_DIR=/path/to/ref bash src/14_ldsc_rg/run_rg.sh
+LDSC_DIR=/path/to/ldsc REF_DIR=/path/to/1000G bash src/14_ldsc_rg/run_rg.sh
 ```
 
-Inputs used:
+Inputs:
 
-- RC: `data source/RC_fullSS_munged.tsv.gz` (already in ldsc format, 5,561,400 SNPs)
+- RC: `data source/RC.txt.gz` — **not** `RC_fullSS_munged.tsv.gz`, see below
 - LDL-C: `data source/without_UKB_LDL_INV_EUR_HRC_1KGP3_others_ALL.meta.singlevar.results.gz`
   (GLGC 2021, UK Biobank excluded, ALT is the effect allele)
 
-## How the result should be read
+## Three things that break on Python 3 / numpy 2
 
-A high `rg` between RC and LDL-C is the expected outcome and would support the
-shared-architecture reading of the null cardiovascular result. It does not
-substitute for the multivariable MR: `rg` describes how much of the genetic
-signal the two traits share, not whether either one has a direct effect on
-disease once the other is conditioned on.
+The published ldsc is Python 2 code. The PyPI package `ldsc==2.0.1` is the
+Python 3 port and is what was used here, but it still needs three fixes:
 
-If `rg` comes out low (say below 0.4) while the marginal effect estimates still
-sit on one line (Deming slope 1.52, weighted R² 0.882), that is a contradiction
-worth investigating before anything is written into the manuscript.
+1. **`bitarray` has no Python 3.13 build.** It is imported only by
+   `ldscore/ldscore.py` for `PlinkBEDFile`, which `--rg` never touches. Wrap the
+   import in `try/except ImportError` and set `ba = None`.
+2. **`traceback.format_exc(ex)`** appears in `ldsc.py` and
+   `ldscore/sumstats.py`. `format_exc` takes no arguments, so the real error is
+   masked by a second `TypeError`. Change both calls to `format_exc()`.
+3. **`float()` on a one-element array** fails in numpy 2. `regressions.py`
+   around line 707 does `float(rg.jknife_est)` where `jknife_est` has shape
+   `(1, 1)`. Use `float(np.asarray(x).ravel()[0])` for `rg_jknife`, `rg_se` and
+   `rg_ratio`.
+
+## The A1/A2 bug in `RC_fullSS_munged.tsv.gz`
+
+`data source/RC_fullSS_munged.tsv.gz` has **A1 and A2 swapped relative to the
+Z-score sign**. rs7412 is `A1=C, Z=-49.26` in that file, whereas `RC.txt.gz`
+correctly has `effect_allele=T, Z=-49.26`; the T (ε2) allele lowers RC, so a
+negative Z attached to C is wrong. Using the munged file gives `rg = -0.85`,
+which is purely the allele flip.
+
+Munge `RC.txt.gz` directly instead:
+
+```bash
+munge_sumstats.py --sumstats "data source/RC.txt.gz" \
+  --snp rsid --a1 effect_allele --a2 other_allele \
+  --p pval --signed-sumstats beta,0 --N-col N --frq eaf \
+  --merge-alleles w_hm3.snplist --out rc
+```
+
+Sanity check before trusting any `rg`: rs1122608 should read `A1=T, Z≈-15` in
+RC and `A1=T, Z≈-35` in LDL-C, i.e. the same sign on the same allele. If every
+strong variant disagrees in sign, one input has its effect allele mislabelled.
+
+## How to read the result
+
+`rg = 0.865` says the two traits share most of their common-variant
+architecture, which is the quantitative form of the shared-determination
+reading the paper argues for. It does **not** substitute for the multivariable
+MR: `rg` describes overlap in genetic signal, not whether either trait has a
+direct effect on disease once the other is conditioned on.
